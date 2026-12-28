@@ -123,7 +123,7 @@ flowchart TD
 
 ## Security Guardrails
 
-- **Dry-run first**: use the parser Lambda and AWS worker Lambda dry-run paths before any real execution. Planning, examples, and validation should never start with a destructive path.
+- **Dry-run first**: review the parser plan via the CLI or MCP. The worker Lambda is apply-only. After approval, use the S3 → EventBridge → Step Functions path and observe the grace period.
 - **Deny policies**: Root, `break-glass-*`, and `emergency-*` accounts are protected by explicit IAM deny — the pipeline cannot touch them.
 - **Grace period**: 7-day default window before remediation (configurable). HR corrections within this window prevent accidental deletion.
 - **Rehire safety**: 8 scenarios handled. The reconciler/export path applies the primary rehire-aware `should_remediate()` filter before writing the S3 manifest; the parser Lambda rechecks before worker execution.
@@ -170,7 +170,7 @@ Lambda executes 13 steps in strict order:
 8. Delete virtual MFA devices
 9. Delete signing certificates
 10. Delete SSH public keys
-11. Delete service-specific credentials
+11. List all pages of service-specific credentials before deleting them. A list or delete failure leaves this step incomplete and blocks user deletion.
 12. Tag user with audit metadata
 13. **Delete IAM user**
 

@@ -544,3 +544,12 @@ def test_shipped_synthetic_corpus_has_no_regressions():
         result = SCORE.score_entry(entry)
         assert result.error is None, result
         assert (result.fp, result.fn, result.unlabelled_predictions) == (0, 0, 0), result
+
+
+@pytest.mark.parametrize("base", ["--stat", "", "main\n"])
+def test_invalid_base_scores_everything_without_invoking_git(monkeypatch, base):
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("invalid base passed to git")
+
+    monkeypatch.setattr(SCORE.subprocess, "run", unexpected_call)
+    assert SCORE.changed_detectors(base) == set()

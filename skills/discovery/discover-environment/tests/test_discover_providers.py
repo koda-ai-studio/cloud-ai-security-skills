@@ -581,3 +581,19 @@ def test_cli_azure_with_stubbed_sdk(monkeypatch):
     assert code == 0
     payload = json.loads(out)
     assert payload["provider"] == "azure"
+
+
+def test_aws_key_discovery_denied_warns_without_provider_message(monkeypatch, capsys):
+    client = MagicMock()
+    client.list_users.return_value = {
+        "Users": [{"UserName": "alice", "Arn": "example", "CreateDate": MagicMock()}]
+    }
+    client.list_access_keys.side_effect = PermissionError("private-error")
+    monkeypatch.setattr(
+        boto3, "Session", MagicMock(return_value=MagicMock(client=lambda *a, **kw: client))
+    )
+    graph = discover.discover_aws(region="us-east-1")
+    assert any(node.id == "aws:iam_user:alice" for node in graph.nodes)
+    stderr = capsys.readouterr().err
+    assert "access key inventory incomplete" in stderr
+    assert "private-error" not in stderr

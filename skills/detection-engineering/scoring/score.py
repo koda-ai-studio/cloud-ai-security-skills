@@ -351,12 +351,15 @@ def changed_detectors(base_ref: str) -> set[str]:
     available (e.g. shallow checkout), fall back to ``<base>``.
     """
 
+    if not base_ref or base_ref.startswith("-") or not base_ref.isprintable():
+        sys.stderr.write("warning: invalid base ref; scoring all detectors.\n")
+        return set()
     base = base_ref
     candidates_revs = [f"{base}...HEAD", base]
     file_paths: set[str] = set()
     for rev in candidates_revs:
         proc = subprocess.run(
-            ["git", "diff", "--name-only", rev],
+            ["git", "diff", "--name-only", rev, "--"],
             capture_output=True,
             text=True,
             cwd=str(REPO_ROOT),
