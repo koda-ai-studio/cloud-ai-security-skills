@@ -1,16 +1,8 @@
-# privilege-escalation-k8s query pack
+# Kubernetes privilege-escalation query pack
 
-Warehouse-native Snowflake implementation of the same detection intent as [`skills/detection/detect-privilege-escalation-k8s`](../../skills/detection/detect-privilege-escalation-k8s/SKILL.md).
-
-Use this pack when:
-- your lake already stores OCSF-shaped Kubernetes API Activity (`6003`) rows
-- you want Kubernetes privilege-escalation detection to run inside Snowflake with zero egress
-- you want OCSF-compatible finding rows without piping audit data through Python first
-
-Do not use this pack when:
-- your table stores raw kube-apiserver audit payloads instead of OCSF-shaped events
-- you need the repo-native finding shape instead of OCSF-compatible output
-- you need generalized warehouse macros; this pack is an explicit, auditable Snowflake artifact
+Run the [Kubernetes privilege-escalation rules](../../skills/detection/detect-privilege-escalation-k8s/SKILL.md)
+in Snowflake or Databricks SQL. Both dialects read normalized OCSF events and
+return OCSF-compatible findings. Normalize raw Kubernetes audit logs first.
 
 ## Input contract
 
@@ -20,7 +12,7 @@ The shipped SQL files expect a pre-existing table or view containing one OCSF 1.
 - `databricks.sql`: `raw_json STRING`
 
 Minimum event family:
-- API Activity (`class_uid = 6003`) for normalized Kubernetes audit events
+- API Activity (`6003`) for normalized Kubernetes audit events
 
 The pack implements the same four rule families as the Python detector:
 - service-account secret enumeration + read (`T1552.007`)
@@ -33,17 +25,16 @@ The same Rule 1 correlation window is used:
 
 ## Run
 
-Set the source table, then run the SQL in your warehouse:
+**Snowflake.** Set the session variables, then run [snowflake.sql](./snowflake.sql).
 
 ```sql
 SET source_table = 'K8S_AUDIT_OCSF';
 SET lookback_hours = 24;
 ```
 
-Then execute one of:
-
-- [`snowflake.sql`](./snowflake.sql)
-- [`databricks.sql`](./databricks.sql)
+**Databricks.** Before running [databricks.sql](./databricks.sql), replace
+`${source_table}` with a trusted table or view identifier and `${lookback_hours}`
+with a positive integer such as `24`. Never substitute values from event data.
 
 If your column is not named `raw_json`, create a small view that aliases it:
 

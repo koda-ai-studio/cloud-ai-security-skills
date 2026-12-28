@@ -129,6 +129,39 @@ class TestEmitMcpClientConfigs:
         payload = json.loads(result.stdout)
         assert set(payload["clients"]) == {"cursor"}
 
+    def test_check_saved_bundle_offline(self, tmp_path):
+        path = tmp_path / "config.json"
+        cmd = [sys.executable, str(self.SCRIPT), "--client", "cursor"]
+
+        def run(*args):
+            return subprocess.run(
+                [*cmd, *args], cwd=REPO_ROOT, capture_output=True, text=True, timeout=30
+            )
+
+        assert run("--check", path).returncode == 2
+        assert run("--output", path).returncode == 0
+        saved = json.loads(path.read_text())
+        path.write_text(json.dumps(saved, sort_keys=True))
+        assert run("--check", path).returncode == 0
+        assert run("--check", path, "--output", path).returncode == 2
+        original = path.read_text()
+        for invalid in (
+            "invalid-private-value",
+            '{"clients": {},' + original[1:],
+            " " * (1024 * 1024 + 1) + original,
+        ):
+            path.write_text(invalid)
+            result = run("--check", path)
+            assert result.returncode == 2
+            assert "invalid-private-value" not in result.stdout + result.stderr
+        saved["clients"]["cursor"]["mcp_config"] = {"command": "private-value"}
+        changed = json.dumps(saved)
+        path.write_text(changed)
+        result = run("--check", path)
+        assert result.returncode == 1
+        assert "private-value" not in result.stdout + result.stderr
+        assert path.read_text() == changed
+
     def test_emit_bundle_matches_schema(self):
         schema = json.loads(
             (SCHEMAS / "mcp_client_config_bundle.schema.json").read_text(encoding="utf-8")

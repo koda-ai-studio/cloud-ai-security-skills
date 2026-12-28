@@ -54,6 +54,9 @@ python examples/agents/emit_mcp_client_configs.py \
   --output artifacts/mcp-client-configs.json
 ```
 
+[Check a saved bundle offline](../../docs/AGENT_QUICKSTART.md#generate-and-check-client-settings-offline)
+with `--check` and the same profile and client options.
+
 ## Safety posture — every example enforces the same invariants
 
 1. **Read-only skill allowlist.** MCP SDK and IDE reference examples set

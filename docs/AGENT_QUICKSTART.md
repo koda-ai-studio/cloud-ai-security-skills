@@ -29,6 +29,23 @@ report contains local paths: redact them before sharing publicly.
 
 ---
 
+## Generate and check client settings offline
+
+From the repo root, generate a bundle for the default example profile and
+check it again before copying a client block. Use the same `--profile` and
+`--client` options for both commands if you customize them.
+
+```bash
+python examples/agents/emit_mcp_client_configs.py --output artifacts/mcp-client-configs.json
+python examples/agents/emit_mcp_client_configs.py --check artifacts/mcp-client-configs.json
+```
+
+The check ignores whitespace and JSON key order. Exit 0 means the bundle matches
+the current generator output, 1 means it differs, and 2 means the file could
+not be read as valid input (UTF-8 JSON, unique keys, up to 1 MiB).
+It runs no client commands. Review the profile, server path and permissions
+before using the settings.
+
 ## Claude Code (CLI)
 
 The repo-shipped [`.mcp.json`](../.mcp.json) registers the server
