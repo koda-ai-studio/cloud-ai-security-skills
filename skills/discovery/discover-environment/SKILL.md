@@ -265,6 +265,7 @@ When cloud SDK access is not available:
 
 ## Security Guardrails
 
+- **Partial inventory** — An IAM access key listing failure emits a warning on stderr. Missing keys in that result are inconclusive.
 - **Read-only**: Uses SecurityAudit (AWS), Viewer (GCP), Reader (Azure). Zero write permissions.
 - **No credentials stored**: Cloud credentials from environment/profile only. Never logged or cached.
 - **No data exfiltration**: Graph output stays local. No external API calls beyond cloud SDK.

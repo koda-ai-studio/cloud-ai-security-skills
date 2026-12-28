@@ -474,6 +474,9 @@ class TestDatabaseChecks:
         assert f.control_id == "4.1.2"
         assert f.status == "FAIL"
         assert "srv-prod/appdb" in f.resources
+        client.transparent_data_encryptions.get.assert_called_once_with(
+            "rg-sql", "srv-prod", "appdb", "current"
+        )
 
     def test_4_1_2_tde_pass_skips_master(self):
         client = MagicMock()
@@ -774,3 +777,40 @@ class TestAppServiceChecks:
         client.web_apps.get_configuration.return_value = MagicMock(min_tls_version="1.2")
         f = check_9_3_appservice_min_tls(client, SUB_ID)
         assert f.status == "PASS"
+
+
+def test_unreadable_resources_cannot_pass_or_imply_disabled():
+    client = MagicMock()
+    client.storage_accounts.list.return_value = [TestStorageExtras()._account("private")]
+    client.blob_services.list.side_effect = PermissionError("private-error")
+    client.servers.list.return_value = [_sql_server()]
+    client.databases.list_by_server.side_effect = PermissionError("private-error")
+    client.vaults.list.return_value = [_vault("private")]
+    factory = MagicMock(side_effect=PermissionError("private-error"))
+    for finding in (
+        check_3_9_blob_soft_delete(client, SUB_ID),
+        check_4_1_2_sql_tde(client, SUB_ID),
+        check_8_4_keyvault_key_expiration(client, factory),
+        check_8_5_keyvault_secret_expiration(client, factory),
+    ):
+        assert finding.status == "ERROR"
+        assert "private-error" not in finding.detail
+        assert not finding.resources
+
+
+def test_sql_partial_coverage_preserves_only_confirmed_failures():
+    client = MagicMock()
+    client.servers.list.return_value = [_sql_server()]
+    client.databases.list_by_server.return_value = [
+        _sql_server("bad"),
+        _sql_server("unknown"),
+    ]
+    client.transparent_data_encryptions.get.side_effect = [
+        MagicMock(state="Disabled"),
+        PermissionError("private-error"),
+    ]
+    finding = check_4_1_2_sql_tde(client, SUB_ID)
+    assert finding.status == "FAIL"
+    assert finding.resources == ["srv-prod/bad"]
+    assert "incomplete" in finding.detail.lower()
+    assert "private-error" not in finding.detail

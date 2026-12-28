@@ -99,3 +99,26 @@ def test_sfn_boundaries_fail_closed(target, change):
         assert cfn != CFN
     with pytest.raises(ValueError):
         validate(tf, cfn)
+
+
+@pytest.mark.parametrize("change", ["expires=2099-01-01", "expires=2000-01-01", ""])
+def test_sfn_exception_window_cannot_be_changed_silently(change):
+    with pytest.raises(ValueError, match="exception"):
+        validate(TF.replace("expires=2027-03-05", change, 1), CFN)
+
+
+def test_exception_must_be_on_reviewed_policy():
+    comment = next(line for line in TF.splitlines() if "ignore[TF-SEC-004]" in line)
+    moved = TF.replace(comment, "", 1) + "\n" + comment + '\nResource = "*"\n'
+    with pytest.raises(ValueError, match="exception"):
+        validate(moved, CFN)
+
+
+def test_exception_requires_review_on_expiry():
+    from datetime import datetime, timezone
+    from unittest.mock import patch
+
+    with patch("scripts.validate_sfn_iam.datetime") as clock:
+        clock.now.return_value = datetime(2027, 3, 5, tzinfo=timezone.utc)
+        with pytest.raises(ValueError, match="review"):
+            validate(TF, CFN)

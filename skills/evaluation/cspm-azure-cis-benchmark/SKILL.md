@@ -7,7 +7,7 @@ description: >-
   and App Service (~53% of the v2.1 benchmark). Use when the user mentions Azure
   CIS benchmark, Azure storage security, or unrestricted SSH/RDP detection in
   NSGs. Do NOT use for AWS or GCP; do NOT use to remediate findings
-  (assessment-only, Reader role only); do NOT claim full CIS Azure coverage —
+  (read-only assessment); do NOT claim full CIS Azure coverage —
   only 32 of 60 controls are implemented, see the Roadmap section in this file
   for the gap.
 purpose: Assess Azure subscriptions against a curated subset of CIS Azure Foundations Benchmark v2.1. Automates 32 high-impact read-only checks across Identity, Defender for Cloud, Storage, Database, Logging, Networking, Compu...
@@ -31,7 +31,7 @@ output_formats: native, ocsf
 concurrency_safety: operator_coordinated
 compatibility: >-
   Requires Python 3.11+, azure-identity, azure-mgmt-storage, azure-mgmt-network.
-  Service principal needs Reader role. No write permissions — assessment only.
+  Management-plane Reader access and Key Vault metadata reads for expiration checks. No writes.
 metadata:
   author: msaad00
   homepage: https://github.com/koda-ai-studio/cloud-ai-security-skills
@@ -81,7 +81,7 @@ flowchart LR
         APP["App Service<br/>2 checks"]
     end
 
-    CHK["checks.py<br/>32 CIS v2.1 controls<br/>Reader role only"]
+    CHK["checks.py<br/>32 CIS v2.1 controls<br/>read-only access"]
     OUT["Findings<br/>JSON · Console"]
     FIX["Remediation<br/>az CLI · Bicep PR<br/>or exception with TTL"]
     VERIFY["Re-scan<br/>control_id == pass"]
@@ -98,7 +98,10 @@ flowchart LR
 
 ## Security Guardrails
 
-- **Read-only**: Requires `Reader` role only. Zero write permissions.
+- **Read-only**: Management-plane `Reader` does not grant Key Vault data-plane access.
+  Controls 8.4 and 8.5 list key and secret properties without reading secret values.
+  When a resource cannot be assessed, controls 3.9, 4.1.2, 8.4 and 8.5 report
+  `ERROR` or retain a confirmed `FAIL` with an incomplete assessment note.
 - **No credentials stored**: Azure credentials from `DefaultAzureCredential` (CLI, managed identity, env).
 - **No data exfiltration**: Results stay local. No calls beyond Azure SDK.
 - **AI Foundry safe**: Checks managed identity, private endpoints, CMK — does not access model endpoints or data.

@@ -637,3 +637,19 @@ def test_capture_enforces_limit_before_retaining_large_write():
     with pytest.raises(_OutputLimitExceeded):
         capture.write("sensitive" * 100000)
     assert capture.getvalue() == "é" * 512
+
+
+def test_shutdown_reports_unconfirmed_exit_without_provider_details(capsys):
+    from unittest.mock import Mock
+
+    process = Mock()
+    process.poll.return_value = None
+    process.terminate.side_effect = PermissionError("private")
+    process.kill.side_effect = PermissionError("private")
+    process.wait.side_effect = subprocess.TimeoutExpired("private", 2)
+    WP.WorkerPool._terminate(process)
+    process.kill.assert_called_once()
+    assert process.wait.call_count == 2
+    err = capsys.readouterr().err
+    assert "exit unconfirmed" in err
+    assert "private" not in err

@@ -663,6 +663,13 @@ def check_3_7_no_public_network_access(storage_client, subscription_id: str) -> 
         )
 
 
+def _coverage_detail(incomplete: bool, failure: str | None, success: str) -> str:
+    if incomplete:
+        prefix = f"{failure}. " if failure else ""
+        return prefix + "Assessment incomplete. Some Azure resources could not be inspected."
+    return failure or success
+
+
 def check_3_9_blob_soft_delete(storage_client, subscription_id: str) -> Finding:
     """CIS 3.9 — Blob soft delete is enabled on storage accounts.
 
@@ -672,17 +679,19 @@ def check_3_9_blob_soft_delete(storage_client, subscription_id: str) -> Finding:
     try:
         accounts = list(storage_client.storage_accounts.list())
         bad: list[str] = []
+        incomplete = False
         for account in accounts:
             rg = _resource_group_from_id(getattr(account, "id", "") or "")
             if not rg:
+                incomplete = True
                 continue
             try:
                 services = list(storage_client.blob_services.list(rg, account.name))
             except Exception:
-                # Per-account read can fail (e.g. RBAC scoped tighter than
-                # subscription read). Treat as inconclusive for this
-                # account rather than failing the whole control.
+                incomplete = True
                 continue
+            if not services:
+                incomplete = True
             for svc in services:
                 policy = getattr(svc, "delete_retention_policy", None)
                 if not policy or not getattr(policy, "enabled", False):
@@ -693,23 +702,23 @@ def check_3_9_blob_soft_delete(storage_client, subscription_id: str) -> Finding:
             title="Blob soft delete enabled",
             section="storage",
             severity="MEDIUM",
-            status="FAIL" if bad else "PASS",
-            detail=(
-                f"{len(bad)} storage account(s) without blob soft-delete"
-                if bad
-                else "All storage accounts have blob soft-delete enabled"
+            status="FAIL" if bad else "ERROR" if incomplete else "PASS",
+            detail=_coverage_detail(
+                incomplete,
+                f"{len(bad)} storage account(s) without blob soft-delete" if bad else None,
+                "All storage accounts have blob soft-delete enabled",
             ),
             nist_csf="PR.IP-3",
             resources=bad,
         )
-    except Exception as e:
+    except Exception:
         return Finding(
             control_id="3.9",
             title="Blob soft delete enabled",
             section="storage",
             severity="MEDIUM",
             status="ERROR",
-            detail=str(e),
+            detail="Assessment incomplete. Unable to read Azure inventory.",
             nist_csf="PR.IP-3",
         )
 
@@ -768,47 +777,54 @@ def check_4_1_2_sql_tde(sql_client, subscription_id: str) -> Finding:
     try:
         servers = list(sql_client.servers.list())
         bad: list[str] = []
+        incomplete = False
         for srv in servers:
             rg = _resource_group_from_id(getattr(srv, "id", "") or "")
             if not rg:
+                incomplete = True
                 continue
             try:
                 databases = list(sql_client.databases.list_by_server(rg, srv.name))
             except Exception:
+                incomplete = True
                 continue
             for db in databases:
                 if (getattr(db, "name", "") or "").lower() == "master":
                     continue
                 try:
-                    tde = sql_client.transparent_data_encryptions.get(rg, srv.name, db.name)
+                    tde = sql_client.transparent_data_encryptions.get(
+                        rg, srv.name, db.name, "current"
+                    )
                 except Exception:
-                    bad.append(f"{srv.name}/{db.name}")
+                    incomplete = True
                     continue
                 state = (getattr(tde, "state", "") or getattr(tde, "status", "") or "").lower()
-                if state != "enabled":
+                if state not in ("enabled", "disabled"):
+                    incomplete = True
+                elif state == "disabled":
                     bad.append(f"{srv.name}/{db.name}")
         return Finding(
             control_id="4.1.2",
             title="SQL TDE enabled",
             section="database",
             severity="HIGH",
-            status="FAIL" if bad else "PASS",
-            detail=(
-                f"{len(bad)} SQL database(s) without TDE"
-                if bad
-                else "TDE enabled on all SQL databases"
+            status="FAIL" if bad else "ERROR" if incomplete else "PASS",
+            detail=_coverage_detail(
+                incomplete,
+                f"{len(bad)} SQL database(s) without TDE" if bad else None,
+                "TDE enabled on all SQL databases",
             ),
             nist_csf="PR.DS-1",
             resources=bad,
         )
-    except Exception as e:
+    except Exception:
         return Finding(
             control_id="4.1.2",
             title="SQL TDE enabled",
             section="database",
             severity="HIGH",
             status="ERROR",
-            detail=str(e),
+            detail="Assessment incomplete. Unable to read Azure inventory.",
             nist_csf="PR.DS-1",
         )
 
@@ -1090,15 +1106,11 @@ def check_7_2_vm_managed_disks(compute_client, subscription_id: str) -> Finding:
 
 
 def _list_key_vaults(keyvault_client) -> list:
-    """Best-effort list-all across `vaults` and the older `Vaults` SDK names."""
-    vaults_attr = getattr(keyvault_client, "vaults", None)
-    if vaults_attr is None:
-        return []
-    if hasattr(vaults_attr, "list"):
-        return list(vaults_attr.list())
-    if hasattr(vaults_attr, "list_all"):
-        return list(vaults_attr.list_all())
-    return []
+    for method in ("list", "list_all"):
+        fetch = getattr(getattr(keyvault_client, "vaults", None), method, None)
+        if callable(fetch):
+            return list(fetch())
+    raise ValueError("Unsupported Key Vault inventory client")
 
 
 def check_8_1_keyvault_soft_delete(keyvault_client, subscription_id: str) -> Finding:
@@ -1179,19 +1191,22 @@ def _check_kv_expiration(
     title: str,
 ) -> Finding:
     """Shared helper for key/secret expiration checks. `fetch_attr` is one
-    of `list_keys` / `list_secrets` on the data-plane client factory."""
+    of `list_properties_of_keys` / `list_properties_of_secrets` on the data-plane client factory."""
     try:
         vaults = _list_key_vaults(keyvault_client)
         bad: list[str] = []
+        incomplete = False
         for v in vaults:
             vault_uri = getattr(getattr(v, "properties", None), "vault_uri", None) or getattr(
                 v, "vault_uri", None
             )
             if not vault_uri:
+                incomplete = True
                 continue
             try:
                 items = list(getattr(keys_client(vault_uri), fetch_attr)())
             except Exception:
+                incomplete = True
                 continue
             for item in items:
                 # `azure-keyvault-keys` exposes `expires_on` on
@@ -1211,23 +1226,23 @@ def _check_kv_expiration(
             title=title,
             section="keyvault",
             severity="MEDIUM",
-            status="FAIL" if bad else "PASS",
-            detail=(
-                f"{len(bad)} item(s) without expiration set"
-                if bad
-                else "All inspected items have expiration set"
+            status="FAIL" if bad else "ERROR" if incomplete else "PASS",
+            detail=_coverage_detail(
+                incomplete,
+                f"{len(bad)} item(s) without expiration set" if bad else None,
+                "All inspected items have expiration set",
             ),
             nist_csf="PR.AC-1",
             resources=bad,
         )
-    except Exception as e:
+    except Exception:
         return Finding(
             control_id=control_id,
             title=title,
             section="keyvault",
             severity="MEDIUM",
             status="ERROR",
-            detail=str(e),
+            detail="Assessment incomplete. Unable to read Azure inventory.",
             nist_csf="PR.AC-1",
         )
 

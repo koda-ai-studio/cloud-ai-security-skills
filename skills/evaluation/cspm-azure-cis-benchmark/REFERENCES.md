@@ -18,28 +18,16 @@ AI Foundry controls are tracked in the Roadmap section of
 | Storage | `Microsoft.Storage` | `storageAccounts.list` | CMK encryption (CIS 2.1), HTTPS-only (CIS 2.2), public blob (CIS 2.3), network rules (CIS 2.4) |
 | Networking | `Microsoft.Network` | `virtualNetworks.listAll`, `networkSecurityGroups.listAll`, `networkWatchers.listAll`, `flowLogs.list` | Unrestricted SSH/RDP (CIS 4.1, 4.2), NSG flow logs (CIS 4.3), Network Watcher regional coverage (CIS 4.4) |
 
-## Required role
+## Read access
 
-The Azure built-in **Reader** role covers every API this skill calls:
-https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/general#reader
-
-If you want a tighter custom role, the minimal action set is:
-
-```json
-{
-  "Name": "cspm-azure-cis-benchmark-reader",
-    "Actions": [
-      "Microsoft.Storage/storageAccounts/read",
-      "Microsoft.Network/virtualNetworks/read",
-      "Microsoft.Network/networkSecurityGroups/read",
-      "Microsoft.Network/networkWatchers/read",
-      "Microsoft.Network/networkWatchers/flowLogs/read"
-    ],
-  "AssignableScopes": ["/subscriptions/{subscriptionId}"]
-}
-```
+[Reader](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/general#reader)
+covers management-plane reads. Key and secret expiration checks also need
+[Key Vault data-plane metadata access](https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide).
+The checks list properties and do not retrieve secret values.
 
 ## SDKs
+
+- [Azure SQL encryption settings](https://learn.microsoft.com/en-us/python/api/azure-mgmt-sql/azure.mgmt.sql.operations.transparentdataencryptionsoperations?view=azure-python) — the [current setting](https://learn.microsoft.com/en-us/rest/api/sql/transparent-data-encryptions/get?view=rest-sql-2023-08-01) is required for control 4.1.2.
 
 - **azure-identity** — https://learn.microsoft.com/en-us/python/api/overview/azure/identity-readme
 - **azure-mgmt-storage** — https://learn.microsoft.com/en-us/python/api/overview/azure/storage

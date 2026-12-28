@@ -41,7 +41,8 @@ scan does not establish that the main alerts are closed.
 
 Both templates enable log delivery and X-Ray tracing. The reviewed action lists
 still match the AWS examples above. The two exceptions stay visible with their
-original expiry. Neither permits arbitrary Lambda invocation.
+original expiry. The IAM validator checks each Terraform exception against its
+statement and owner and fails from 2027-03-05 UTC until a new review. Neither permits arbitrary Lambda invocation.
 
 The role trust now requires both the current account and the exact regional
 `iam-departures-pipeline` state machine ARN. The templates construct the ARN

@@ -291,7 +291,7 @@ def discover_aws(region: str = "us-east-1", profile: str | None = None) -> Envir
                         )
                     )
             except Exception:
-                pass
+                print("Warning: IAM access key inventory incomplete", file=sys.stderr)
 
     except Exception as e:
         print(f"Warning: IAM user discovery failed: {e}", file=sys.stderr)

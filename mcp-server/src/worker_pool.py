@@ -484,19 +484,23 @@ class WorkerPool:
             return
         try:
             process.terminate()
-        except Exception:  # pragma: no cover - already gone
-            pass
+        except ProcessLookupError:
+            return
+        except OSError:
+            print("Worker termination signal failed", file=sys.stderr)
         try:
             process.wait(timeout=2)
         except subprocess.TimeoutExpired:
             try:
                 process.kill()
-            except Exception:  # pragma: no cover - already gone
-                pass
+            except ProcessLookupError:
+                return
+            except OSError:
+                print("Worker kill signal failed", file=sys.stderr)
             try:
                 process.wait(timeout=1)
-            except subprocess.TimeoutExpired:  # pragma: no cover - kernel slow
-                pass
+            except subprocess.TimeoutExpired:
+                print("Worker exit unconfirmed after kill timeout", file=sys.stderr)
 
 
 class _WorkerOverflowError(Exception):

@@ -453,3 +453,55 @@ class TestAuditWriteFailure:
         mock_get_iam.assert_called_once()
         _args, kwargs = mock_get_iam.call_args
         assert kwargs.get("request_id") == "abcd1234-ef56-7890-abcd-1234567890ab"
+
+
+@pytest.mark.parametrize("stage", ["list", "delete", "truncated"])
+def test_failed_service_credential_cleanup_stops_before_user_deletion(stage):
+    from lambda_worker.handler import _remediation_steps
+
+    steps = [name for name, _ in _remediation_steps()]
+    completed = steps[: steps.index("delete_service_credentials")]
+    checkpoint = {"status": "in_progress", "actions_taken": [], "completed_steps": completed}
+    iam = MagicMock()
+    page = {"ServiceSpecificCredentials": [{"ServiceSpecificCredentialId": "example"}]}
+    iam.list_service_specific_credentials.return_value = page
+    if stage == "list":
+        iam.list_service_specific_credentials.side_effect = PermissionError("private-error")
+    elif stage == "delete":
+        iam.delete_service_specific_credential.side_effect = PermissionError("private-error")
+    else:
+        page["IsTruncated"] = True
+    with (
+        patch("lambda_worker.handler._load_checkpoint", return_value=checkpoint),
+        patch("lambda_worker.handler._get_iam_client", return_value=iam),
+        patch("lambda_worker.handler._save_checkpoint") as save,
+        patch("lambda_worker.handler._write_audit") as audit,
+    ):
+        result = handler(_make_event(), None)
+    iam.delete_user.assert_not_called()
+    assert result["status"] == "error"
+    assert "private-error" not in result["error"]
+    assert save.call_args.kwargs["status"] == "error"
+    assert "delete_service_credentials" not in save.call_args.args[2]
+    audit.assert_called_once()
+    if stage == "truncated":
+        iam.delete_service_specific_credential.assert_not_called()
+
+
+def test_service_credential_inventory_completes_before_deletion():
+    from lambda_worker.handler import _delete_service_credentials
+
+    iam = MagicMock()
+    iam.list_service_specific_credentials.side_effect = [
+        {
+            "ServiceSpecificCredentials": [{"ServiceSpecificCredentialId": "one"}],
+            "IsTruncated": True,
+            "Marker": "next",
+        },
+        {"ServiceSpecificCredentials": [{"ServiceSpecificCredentialId": "two"}]},
+    ]
+    actions = []
+    _delete_service_credentials(iam, "jane", actions)
+    assert [entry["target"] for entry in actions] == ["one", "two"]
+    iam.list_service_specific_credentials.assert_called_with(UserName="jane", Marker="next")
+    assert iam.method_calls[1][0] == "list_service_specific_credentials"

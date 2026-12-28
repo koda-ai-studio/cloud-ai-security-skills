@@ -62,3 +62,5 @@ Each `iam-remediation-audit` DynamoDB row carries enough metadata to feed:
 
 - **OCSF Account Change (3001)** — https://schema.ocsf.io/1.8.0/classes/account_change (a future PR will add a converter that emits OCSF from the audit row so this skill closes the loop with `detection-engineering/`)
 - **OCSF Identity & Access Management category (3)** — https://schema.ocsf.io/1.8.0/categories/iam
+
+- [IAM service-specific credential pagination](https://docs.aws.amazon.com/IAM/latest/APIReference/API_ListServiceSpecificCredentials.html)

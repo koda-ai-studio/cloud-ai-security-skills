@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -29,10 +30,14 @@ REQUIRED = {
 }
 
 
-def _tf_block(terraform: str, kind: str, name: str) -> str:
-    matches = re.findall(rf'^resource "{kind}" "{name}" \{{(.*?)^\}}', terraform, re.M | re.S)
+def _tf_block(terraform: str, kind: str, name: str, *, keep_comments: bool = False) -> str:
+    matches: list[str] = re.findall(
+        rf'^resource "{kind}" "{name}" \{{(.*?)^\}}', terraform, re.M | re.S
+    )
     if len(matches) != 1:
         raise ValueError(f"expected exactly one literal {kind}.{name}")
+    if keep_comments:
+        return matches[0]
     return re.sub(r"(?m)^\s*#.*$", "", matches[0])
 
 
@@ -42,6 +47,21 @@ def _tokens(block: str) -> list[str]:
 
 
 def _validate_terraform(terraform: str) -> None:
+    # Check expiry independently of the scanner, whose CI job is advisory.
+    expiry = "2027-03-05"
+    if datetime.now(timezone.utc).date().isoformat() >= expiry:
+        raise ValueError("Step Functions IAM exceptions require a new review")
+    annotated = _tf_block(terraform, "aws_iam_role_policy", "sfn", keep_comments=True)
+    exceptions = re.findall(
+        r'(?m)^[ \t]*Sid\s*=\s*"(CloudWatchLogs|XRayTracing)"[^{}]*?'
+        r"^[ \t]*# agent-bom: ignore\[TF-SEC-004\] expires=(\S+) owner=(\S+) .+\n"
+        r'[ \t]*Resource = "\*"[ \t]*$',
+        annotated,
+    )
+    expected_exceptions = [(sid, expiry, "msaad00") for sid in REQUIRED]
+    if exceptions != expected_exceptions or terraform.count("ignore[TF-SEC-004]") != 2:
+        raise ValueError("Unexpected Step Functions IAM exception metadata")
+
     role = _tf_block(terraform, "aws_iam_role", "sfn")
     expected_role = """
       name = "iam-departures-sfn-role"

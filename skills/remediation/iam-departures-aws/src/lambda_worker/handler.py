@@ -491,22 +491,41 @@ def _delete_ssh_keys(iam: Any, username: str, actions: list) -> None:
 
 def _delete_service_credentials(iam: Any, username: str, actions: list) -> None:
     """Delete service-specific credentials (CodeCommit, etc.)."""
+    # Finish the inventory before deleting anything that a pagination marker references.
+    ids: list[str] = []
+    markers: set[str] = set()
+    params = {"UserName": username}
     try:
-        response = iam.list_service_specific_credentials(UserName=username)
-        for cred in response.get("ServiceSpecificCredentials", []):
+        while True:
+            page = iam.list_service_specific_credentials(**params)
+            credentials = page["ServiceSpecificCredentials"]
+            if not isinstance(credentials, list):
+                raise ValueError("Unexpected IAM credential inventory")
+            for credential in credentials:
+                ids.append(_require_non_empty_str(credential, "ServiceSpecificCredentialId"))
+            if page.get("IsTruncated", False) is False:
+                break
+            marker = page["Marker"]
+            if not isinstance(marker, str) or not marker.strip():
+                raise ValueError("Missing IAM pagination marker")
+            if page["IsTruncated"] is not True or marker in markers:
+                raise ValueError("Invalid IAM pagination")
+            markers.add(marker)
+            params["Marker"] = marker
+        for credential_id in ids:
             iam.delete_service_specific_credential(
-                UserName=username,
-                ServiceSpecificCredentialId=cred["ServiceSpecificCredentialId"],
+                UserName=username, ServiceSpecificCredentialId=credential_id
             )
             actions.append(
                 {
                     "action": "delete_service_credential",
-                    "target": cred["ServiceSpecificCredentialId"],
+                    "target": credential_id,
                     "timestamp": _now(),
                 }
             )
     except Exception:
-        pass  # Some accounts may not support this API
+        # The outer handler records this error and keeps the failed step retryable.
+        raise RuntimeError("IAM service-specific credential cleanup incomplete") from None
 
 
 def _tag_user_for_audit(iam: Any, username: str, entry: dict, actions: list) -> None:

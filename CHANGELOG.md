@@ -11,6 +11,13 @@ The format is loosely based on Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve confirmed Azure failures and flag incomplete inventory reads. Warn when AWS access key discovery is incomplete.
+- Block IAM user deletion after incomplete service credential cleanup and enforce the review date for both Step Functions exceptions.
+- Report MCP worker shutdown failures without exposing process arguments.
+- Reject option-like Git revisions during detector scoring and fall back to the full corpus.
+
 ## [0.19.0] — 2026-12-28 — Offline MCP checks and ClickHouse dashboards
 
 ### Added
