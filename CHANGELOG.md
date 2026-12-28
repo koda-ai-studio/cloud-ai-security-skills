@@ -11,6 +11,29 @@ The format is loosely based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-12-28 — Offline MCP checks and ClickHouse dashboards
+
+### Added
+
+- Compare saved MCP client settings with the selected profile and client using
+  `python examples/agents/emit_mcp_client_configs.py --check FILE`. The offline
+  check ignores formatting and key order, rejects duplicate keys and files
+  over 1 MiB, and keeps configuration values out of comparison messages.
+  Review the trusted profile and permissions separately.
+- Chart hourly finding volume by severity and daily remediation outcomes with
+  two read-only ClickHouse queries. These rollups count replayed rows and
+  combine tenants. Restrict them to operators authorized for the full dataset.
+
+### Updated
+
+- Clarify Snowflake and Databricks setup for the Kubernetes query pack and
+  show actual demo output in the quickstart.
+- Refresh locked dependencies, including boto3, FastAPI and LangGraph.
+  Run `uv sync --frozen` with your usual dependency groups.
+- Update the five-tool read-only MCP bundle and three OpenClaw workflows.
+  Point `KODA_SKILLS_ROOT` at a verified v0.19.0 checkout. The 134 skill
+  contracts and approval requirements are unchanged.
+
 ## [0.18.1] — 2026-12-21 — Skill boundaries and IAM hardening
 
 ### Updated
