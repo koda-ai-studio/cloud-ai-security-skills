@@ -41,10 +41,20 @@ packs/clickhouse/
 │   ├── replay_findings_last_day.sql
 │   ├── backfill_detection_window.sql
 │   ├── audit_trail_last_hour.sql
+│   ├── findings_by_severity_hourly.sql
+│   ├── remediation_outcomes_daily.sql
 │   └── top_rules_by_finding_volume.sql
 │
 └── golden/expected_columns.json          # column-name lock for CI checks
 ```
+
+## Dashboard queries
+
+Use [hourly findings by severity](queries/findings_by_severity_hourly.sql) for
+the last seven days of completed hours and [daily remediation outcomes](queries/remediation_outcomes_daily.sql)
+for the last 30 completed calendar days. Both use the rollup tables above.
+They count inserted rows, including replays, and omit empty buckets. The rollups
+combine tenants, so restrict these queries to operators authorized for the full dataset.
 
 ## How the pack composes with shipped skills
 

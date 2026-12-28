@@ -99,6 +99,8 @@ class TestClickHouseReplayQueries:
             "backfill_detection_window.sql",
             "replay_findings_last_day.sql",
             "top_rules_by_finding_volume.sql",
+            "findings_by_severity_hourly.sql",
+            "remediation_outcomes_daily.sql",
         }
 
     @pytest.mark.parametrize("query_file", QUERY_TEMPLATES, ids=lambda p: p.name)

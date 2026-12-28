@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any, Literal
 
@@ -160,6 +161,40 @@ def build_mcp_client_bundle(
     }
 
 
+MAX_BUNDLE_BYTES = 1024 * 1024
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate key")
+    return obj
+
+
+def _check_bundle(path: Path, expected: dict[str, Any]) -> int:
+    """Compare JSON data without running client commands or displaying config values."""
+    try:
+        if not path.is_file():
+            raise ValueError("expected a regular file")
+        with path.open("rb") as stream:
+            data = stream.read(MAX_BUNDLE_BYTES + 1)
+        if len(data) > MAX_BUNDLE_BYTES:
+            raise ValueError("oversized bundle")
+        actual = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_object)
+        normalized = json.dumps(actual, sort_keys=True, allow_nan=False)
+    except (OSError, ValueError, RecursionError):
+        print(
+            "Cannot read bundle. Use valid UTF-8 JSON up to 1 MiB with unique keys.",
+            file=sys.stderr,
+        )
+        return 2
+    if normalized != json.dumps(expected, sort_keys=True):
+        print("Bundle differs from the selected profile or client.", file=sys.stderr)
+        return 1
+    print("Bundle matches the selected profile and client.")
+    return 0
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -174,7 +209,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="all",
         help="Emit one client block or all ten MCP clients",
     )
-    parser.add_argument(
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument(
+        "--check",
+        type=Path,
+        help="Compare an existing JSON bundle to the selected profile and client without writing",
+    )
+    action.add_argument(
         "--output",
         type=Path,
         help="Optional path to write JSON (stdout when omitted)",
@@ -186,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     profile = load_sdk_profile(args.profile)
     payload = build_mcp_client_bundle(profile, client=args.client)
+    if args.check:
+        return _check_bundle(args.check, payload)
     rendered = json.dumps(payload, indent=2)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
