@@ -11,6 +11,8 @@ The format is loosely based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.19.1] — 2026-12-28 — IAM cleanup and cloud assessment fixes
+
 ### Fixed
 
 - Preserve confirmed Azure failures and flag incomplete inventory reads. Warn when AWS access key discovery is incomplete.
